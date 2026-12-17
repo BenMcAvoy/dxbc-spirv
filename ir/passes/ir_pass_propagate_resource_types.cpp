@@ -275,13 +275,21 @@ bool PropagateResourceTypeRewriteInfo::setupLocalType() {
     auto scalarType = determineCommonScalarType();
     auto vectorSize = 0u;
 
-    if (scalarType == ScalarType::eUnknown)
+    /* A scratch that is never read or written has no used components,
+     * which makes the common type void. Fall back to 32-bit so the
+     * declared type is not void, which is invalid as an array element. */
+    if (scalarType == ScalarType::eUnknown || scalarType == ScalarType::eVoid)
       scalarType = ScalarType::eU32;
 
     for (auto& e : elements) {
       if (e.resolvedType != ScalarType::eVoid)
         vectorSize++;
     }
+
+    /* A scratch that is never read or written has no used components.
+     * Keep one so the declared type is not void, which is invalid as an
+     * array element in SPIR-V. */
+    vectorSize = std::max(vectorSize, 1u);
 
     /* Assign component indices */
     uint8_t componentIndex = 0u;
@@ -539,7 +547,7 @@ bool PropagateResourceTypeRewriteInfo::setupResourceBufferType() {
 void PropagateResourceTypeRewriteInfo::setupArrayType() {
   auto scalarType = determineCommonScalarType();
 
-  if (scalarType == ScalarType::eUnknown)
+  if (scalarType == ScalarType::eUnknown || scalarType == ScalarType::eVoid)
     scalarType = ScalarType::eU32;
 
   /* Iterate over structure members and map used vectors to
